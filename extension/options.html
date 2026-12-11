@@ -1,0 +1,12 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Save to Kachi — settings</title><style>
+body{max-width:520px;margin:40px auto;font:14px system-ui,-apple-system,Segoe UI,sans-serif;color:#111;padding:0 16px}
+label{display:grid;gap:6px;margin:14px 0;color:#444}input{padding:9px 10px;border:1px solid #d1d5db;border-radius:8px;font-size:14px}
+button{padding:10px 16px;border:0;border-radius:10px;background:#1f6feb;color:#fff;font-weight:700;cursor:pointer}#m{margin-left:10px}
+.s{color:#666;font-size:13px}
+</style></head><body>
+<h1>Save to Kachi</h1>
+<p class="s">Use the same web app URL and token as Kachi › Settings. They're stored in your Chrome profile only.</p>
+<label>Apps Script web app URL<input id="url" placeholder="https://script.google.com/macros/s/…/exec"></label>
+<label>Token<input id="token" type="password" autocomplete="off"></label>
+<button id="save">Save & test</button><span id="m" class="s"></span>
+<script src="options.js"></script></body></html>

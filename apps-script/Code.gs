@@ -42,6 +42,9 @@ function doPost(e) {
       case 'saveCompetitorAd': return json_(saveCompetitorAd_(body.ad || {}));
       case 'saveCreative': return json_(saveCreative_(body.creative || {}));
       case 'load': return json_(load_(body.brand || 'REH'));
+      case 'saveSwipe': return json_(saveSwipe_(body.ad || {}));
+      case 'syncShopify': return json_(syncShopify());
+      case 'shopifyStatus': return json_(shopifyStatus_());
       case 'replaceBrandRows': return json_(replaceBrandRows_(body.tab, body.brand || 'REH', body.rows || [], !!body.allowEmpty));
       default: return json_({ ok: false, error: 'unknown_action' });
     }
@@ -166,7 +169,7 @@ function json_(obj) {
 
 // Tabs the app reads. The grey tabs moved from the old sheet are read-only for the app.
 const READ_TABS = ['settings', 'products', 'ads', 'creators', 'creator_log', 'ad_jobs', 'tags', 'claims',
-  'tests', 'event_notes', 'competitor_ads', 'daily_metrics', 'sponsorships'];
+  'tests', 'event_notes', 'competitor_ads', 'daily_metrics', 'sponsorships', 'site_weekly'];
 const REF_TABS = ['competitor_research', 'event_ideas', 'ad_ideas', 'web_mentions'];
 // Tabs the app may rewrite (only the rows for one brand).
 const WRITE_TABS = ['settings', 'products', 'ads', 'creators', 'creator_log', 'ad_jobs', 'tags', 'claims', 'tests', 'event_notes', 'sponsorships'];
@@ -240,4 +243,156 @@ function logSync_(brand, source, rows, status, error) {
   const headers = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
   const v = { id: 'sl_' + Utilities.getUuid().slice(0, 8), brand: brand, source: source, started_at: now, finished_at: now, rows: rows, status: status, error: error };
   sh.appendRow(headers.map(h => v[h] !== undefined ? v[h] : ''));
+}
+
+/* ---------- Swipe file: save an ad from any site (Chrome extension) ---------- */
+function saveSwipe_(ad) {
+  const brand = String(ad.brand || 'REH').toUpperCase();
+  if (!/^[A-Z]{3}$/.test(brand)) return { ok: false, error: 'bad brand' };
+  const sheet = SpreadsheetApp.getActive().getSheetByName('competitor_ads');
+  const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
+  const clean = v => String(v == null ? '' : v).slice(0, 5000).replace(/^[=+\-@]/, "'$&");
+  let imageUrl = '';
+  if (ad.image_base64) {
+    const bytes = Utilities.base64Decode(ad.image_base64);
+    if (bytes.length > MAX_IMAGE_BYTES) return { ok: false, error: 'image too large' };
+    const type = /^image\/(png|jpeg|webp|gif)$/.test(ad.image_type) ? ad.image_type : 'image/jpeg';
+    const name = [brand, String(ad.platform || 'web'), String(ad.page_name || 'ad').replace(/[^\w-]+/g, '-').slice(0, 40),
+      Utilities.formatDate(new Date(), 'Australia/Brisbane', 'yyMMdd-HHmmss')].join('_') + '.' + type.split('/')[1].replace('jpeg', 'jpg');
+    const file = getImageFolder_().createFile(Utilities.newBlob(bytes, type, name));
+    imageUrl = 'https://drive.google.com/file/d/' + file.getId() + '/view';
+  }
+  const libraryId = String(ad.library_id || '').replace(/\D/g, '');
+  const now = Utilities.formatDate(new Date(), 'Australia/Brisbane', "yyyy-MM-dd'T'HH:mm:ss");
+  const v = {
+    id: 'ca_' + Utilities.getUuid().slice(0, 8), brand: brand, library_id: libraryId ? "'" + libraryId : '',
+    page_name: clean(ad.page_name), brand_name: clean(ad.page_name), ad_copy: clean(ad.ad_copy), media_type: clean(ad.media_type),
+    image_url: imageUrl, video_url: clean(ad.video_url), started_running: clean(ad.started_running),
+    ad_library_url: libraryId ? 'https://www.facebook.com/ads/library/?id=' + libraryId : '',
+    saved_at: now, tags: clean(ad.tags), notes: clean(ad.notes), platform: clean(ad.platform), source_url: clean(ad.source_url)
+  };
+  sheet.appendRow(headers.map(h => v[h] !== undefined ? v[h] : ''));
+  return { ok: true, id: v.id, image_url: imageUrl };
+}
+
+/* ---------- Shopify sync (Dev Dashboard app, client credentials grant) ----------
+   Script Properties (Project Settings > Script Properties), typed in by you, never in the sheet:
+     SHOPIFY_SHOP           e.g. rehydraid.myshopify.com
+     SHOPIFY_CLIENT_ID      from the Dev Dashboard app
+     SHOPIFY_CLIENT_SECRET  from the Dev Dashboard app
+   App scopes needed: read_reports (ShopifyQL), read_orders, read_products.
+   Run setupShopify() once: it tests the connection, syncs, and adds a 2am daily trigger. */
+const SHOPIFY_API = '2026-10';
+
+function shopifyToken_() {
+  const cache = CacheService.getScriptCache();
+  const hit = cache.get('SHOPIFY_TOKEN'); if (hit) return hit;
+  const p = PropertiesService.getScriptProperties();
+  const shop = p.getProperty('SHOPIFY_SHOP'), id = p.getProperty('SHOPIFY_CLIENT_ID'), secret = p.getProperty('SHOPIFY_CLIENT_SECRET');
+  if (!shop || !id || !secret) throw new Error('Shopify not set up: add SHOPIFY_SHOP, SHOPIFY_CLIENT_ID and SHOPIFY_CLIENT_SECRET in Script Properties');
+  const r = UrlFetchApp.fetch('https://' + shop + '/admin/oauth/access_token', {
+    method: 'post', payload: { grant_type: 'client_credentials', client_id: id, client_secret: secret }, muteHttpExceptions: true });
+  if (r.getResponseCode() !== 200) throw new Error('Shopify token request failed (' + r.getResponseCode() + '): ' + r.getContentText().slice(0, 200));
+  const j = JSON.parse(r.getContentText());
+  const ttl = Math.max(300, Math.min(21600, (Number(j.expires_in) || 86399) - 600));
+  cache.put('SHOPIFY_TOKEN', j.access_token, ttl);
+  return j.access_token;
+}
+
+function shopifyQL_(q) {
+  const shop = PropertiesService.getScriptProperties().getProperty('SHOPIFY_SHOP');
+  const r = UrlFetchApp.fetch('https://' + shop + '/admin/api/' + SHOPIFY_API + '/graphql.json', {
+    method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+    headers: { 'X-Shopify-Access-Token': shopifyToken_() },
+    payload: JSON.stringify({ query: 'query($q:String!){ shopifyqlQuery(query:$q){ tableData{ rows } parseErrors } }', variables: { q: q } })
+  });
+  const j = JSON.parse(r.getContentText());
+  if (j.errors) throw new Error('Shopify: ' + JSON.stringify(j.errors).slice(0, 300));
+  const d = j.data.shopifyqlQuery;
+  if (d.parseErrors && d.parseErrors.length) throw new Error('ShopifyQL: ' + JSON.stringify(d.parseErrors).slice(0, 300));
+  return d.tableData.rows || [];
+}
+
+// Estimated landed cost of one Shopify line item, from the products tab.
+function unitCost_(title, variant, costs) {
+  const t = (title + ' ' + variant).toLowerCase();
+  const c = k => { const row = costs.find(r => r.name.toLowerCase().indexOf(k) >= 0); return row ? Number(row.cost) || 0 : 0; };
+  let each, count = 1;
+  const m = String(variant).match(/(\d+)\s*x/i) || String(title).match(/x\s*(\d+)\b/i);
+  if (m) count = Number(m[1]);
+  if (/variety/.test(t)) return c('variety') || 3 * c('40 pack');
+  if (/tablet/.test(t)) each = /10 pack|10-tab|tube/.test(t) ? c('10-tab') : c('40 pack');
+  else if (/jelly/.test(t)) each = c('jelly');
+  else if (/slush/.test(t)) each = c('slush');
+  else if (/1l|1 litre/.test(t)) each = c('1l');
+  else if (/250ml|pouch/.test(t)) each = c('250ml');
+  else return 0;
+  return each * count;
+}
+
+function syncShopify() {
+  const started = new Date();
+  try {
+    const now = Utilities.formatDate(new Date(), 'Australia/Brisbane', "yyyy-MM-dd'T'HH:mm:ss");
+    const costs = readTab_('products').rows.filter(r => r.brand === 'REH').map(r => ({ name: r.name, cost: r.landed_cost }));
+    // 1) daily sales + estimated product cost + sessions, last 120 days
+    const sales = shopifyQL_('FROM sales SHOW orders, net_sales, shipping_charges GROUP BY day SINCE -120d UNTIL today');
+    const lines = shopifyQL_('FROM sales SHOW net_items_sold GROUP BY day, product_title, product_variant_title SINCE -120d UNTIL today');
+    const sess = shopifyQL_('FROM sessions SHOW sessions GROUP BY day SINCE -120d UNTIL today');
+    const cog = {}, ses = {};
+    lines.forEach(r => { if (!r.product_title) return; cog[r.day] = (cog[r.day] || 0) + Number(r.net_items_sold || 0) * unitCost_(r.product_title, r.product_variant_title || '', costs); });
+    sess.forEach(r => { ses[r.day] = Number(r.sessions || 0); });
+    const daily = sales.map(r => ({ id: 'dm_REH_' + r.day + '_shopify', brand: 'REH', date: r.day, channel: 'shopify',
+      orders: Number(r.orders || 0), revenue: Number(r.net_sales || 0), product_cost: Math.round((cog[r.day] || 0) * 100) / 100,
+      shipping: Number(r.shipping_charges || 0), fees: '', ad_spend: '', sessions: ses[r.day] || 0, synced_at: now }));
+    writeRows_('daily_metrics', daily, r => r.brand === 'REH' && r.channel === 'shopify');
+    // 2) weekly site funnel by country + device, with QLD share and AOV, last 52 weeks
+    const fun = shopifyQL_('FROM sessions SHOW sessions, sessions_with_cart_additions, sessions_that_reached_checkout, sessions_that_completed_checkout GROUP BY week, session_country, session_device_type SINCE -52w UNTIL today');
+    const reg = shopifyQL_("FROM sessions SHOW sessions GROUP BY week, session_region WHERE session_country = 'Australia' SINCE -52w UNTIL today");
+    const wk = shopifyQL_('FROM sales SHOW orders, net_sales GROUP BY week SINCE -52w UNTIL today');
+    const qld = {}, au = {}, aov = {};
+    reg.forEach(r => { au[r.week] = (au[r.week] || 0) + Number(r.sessions || 0); if (r.session_region === 'Queensland') qld[r.week] = Number(r.sessions || 0); });
+    wk.forEach(r => { aov[r.week] = Number(r.orders) ? Number(r.net_sales) / Number(r.orders) : 0; });
+    const agg = {};
+    fun.forEach(r => {
+      const c = r.session_country === 'Australia' ? 'AU' : 'intl', d = r.session_device_type === 'desktop' ? 'desktop' : 'mobile', k = r.week + '|' + c + '|' + d;
+      const a = agg[k] = agg[k] || { week: r.week, country: c, device: d, sessions: 0, atc_sessions: 0, checkout_sessions: 0, orders: 0 };
+      a.sessions += Number(r.sessions || 0); a.atc_sessions += Number(r.sessions_with_cart_additions || 0);
+      a.checkout_sessions += Number(r.sessions_that_reached_checkout || 0); a.orders += Number(r.sessions_that_completed_checkout || 0);
+    });
+    const weekly = Object.keys(agg).map(k => { const a = agg[k]; return Object.assign(a, { id: 'sw_REH_' + k.replace(/\|/g, '_'), brand: 'REH',
+      revenue: Math.round(a.orders * (aov[a.week] || 0) * 100) / 100, qld_share: a.country === 'AU' && au[a.week] ? Math.round((qld[a.week] || 0) / au[a.week] * 1000) / 1000 : 0, synced_at: now }); });
+    writeRows_('site_weekly', weekly, r => r.brand === 'REH');
+    logSync_('REH', 'shopify', daily.length + weekly.length, 'ok', '');
+    PropertiesService.getScriptProperties().setProperty('SHOPIFY_LAST_SYNC', now);
+    return { ok: true, days: daily.length, weeks: weekly.length, synced_at: now };
+  } catch (e) {
+    logSync_('REH', 'shopify', 0, 'error', String(e.message || e));
+    return { ok: false, error: String(e.message || e) };
+  }
+}
+
+function shopifyStatus_() {
+  const p = PropertiesService.getScriptProperties();
+  return { ok: true, configured: !!(p.getProperty('SHOPIFY_SHOP') && p.getProperty('SHOPIFY_CLIENT_ID') && p.getProperty('SHOPIFY_CLIENT_SECRET')),
+    shop: p.getProperty('SHOPIFY_SHOP') || '', last_sync: p.getProperty('SHOPIFY_LAST_SYNC') || '' };
+}
+
+// Replace the rows matching `match` with `rows` (by header name). Keeps everything else.
+function writeRows_(tab, rows, match) {
+  const sh = SpreadsheetApp.getActive().getSheetByName(tab);
+  const all = sh.getDataRange().getValues(); const headers = all.shift().map(String);
+  const keep = all.filter(r => r.some(v => v !== '') && !match(Object.fromEntries(headers.map((h, i) => [h, r[i]]))));
+  const out = keep.concat(rows.map(o => headers.map(h => o[h] === undefined ? '' : o[h])));
+  if (all.length) sh.getRange(2, 1, all.length, headers.length).clearContent();
+  if (out.length) sh.getRange(2, 1, out.length, headers.length).setNumberFormat('@').setValues(out.map(r => r.map(v => v instanceof Date ? Utilities.formatDate(v, 'Australia/Brisbane', 'yyyy-MM-dd') : String(v))));
+}
+
+function setupShopify() {
+  const res = syncShopify();
+  Logger.log(JSON.stringify(res));
+  if (!res.ok) return;
+  ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'syncShopify').forEach(t => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger('syncShopify').timeBased().atHour(2).everyDays(1).inTimezone('Australia/Brisbane').create();
+  Logger.log('Daily 2am Shopify sync added.');
 }

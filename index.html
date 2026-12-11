@@ -988,7 +988,12 @@ const fmt$ = n => (n<0?'-$':'$')+Math.abs(Math.round(n)).toLocaleString();
 const fmtPct = n => (n*100).toFixed(1)+'%';
 const days = () => state.period==='yesterday'?1:state.period==='7d'?7:30;
 
+function liveDaily(b){ return LIVE.on&&b==='rehydraid'&&(LIVE.daily||[]).length; }
 function series(b){ // 60 days of daily revenue/spend
+  if(liveDaily(b)){ const m={}; LIVE.daily.forEach(r=>{ m[r.date]=r; }); const out=[], t=new Date(TODAY+'T12:00:00');
+    for(let i=59;i>=0;i--){ const d=new Date(t); d.setDate(d.getDate()-i); const k=d.toLocaleDateString('en-CA'), r=m[k]||{};
+      out.push({date:k,rev:num(r.revenue),spend:num(r.ad_spend),orders:num(r.orders),cogs:r.product_cost===undefined?null:num(r.product_cost),sessions:num(r.sessions)}); }
+    return out; }
   const B=BRANDS[b], r=rng(brandSeed(b)), out=[];
   for(let i=0;i<60;i++){
     const wk = 1+0.18*Math.sin(i/3.2);
@@ -1002,7 +1007,7 @@ function totals(b){
   const s=series(b), n=days(), cur=s.slice(-n), prev=s.slice(-2*n,-n), B=BRANDS[b];
   const sum=(a,k)=>a.reduce((x,y)=>x+y[k],0);
   const calc=a=>{ const rev=sum(a,'rev'), spend=sum(a,'spend'), orders=sum(a,'orders');
-    const cogs=rev*B.base.cogsPct, ship=orders*B.base.ship, fees=rev*B.base.fee;
+    const cogs=a.length&&a.every(x=>x.cogs!=null)?sum(a,'cogs'):rev*B.base.cogsPct, ship=orders*B.base.ship, fees=rev*B.base.fee;
     return {rev,spend,orders,cogs,ship,fees,profit:rev-cogs-ship-fees-spend,mer:spend?rev/spend:0}; };
   return {cur:calc(cur), prev:calc(prev)};
 }
@@ -1061,6 +1066,9 @@ function draftsFor(b){
   return state.drafts[b];
 }
 function compsFor(b){
+  if(LIVE.on&&b==='rehydraid') return (LIVE.comps||[]).map((r,i)=>{ const d=r.started_running?Math.max(0,Math.round((new Date(TODAY)-new Date(r.started_running))/864e5)):null;
+    return {id:r.id,page:r.page_name||'Unknown brand',days:d,saved:(r.saved_at||'').slice(0,10),platform:r.platform||'',url:r.source_url||r.ad_library_url||'',notes:r.notes,copy:r.ad_copy,
+      head:r.page_name||'Saved ad',color:LIVE_COLORS[i%LIVE_COLORS.length],format:r.media_type||'Static',img:driveImg(r.image_url),drive:r.image_url}; }).reverse();
   const r=rng(brandSeed(b)+11), names=['Competitor A','Competitor B','Competitor C','Competitor D'];
   return Array.from({length:8},(_,i)=>({id:b+'-c'+i, page:names[i%4], days:Math.round(3+r()*120),
     head:'Sample competitor ad #'+(i+1), color:['#334155','#475569','#0f172a','#64748b','#1e293b','#52525b','#3f3f46','#27272a'][i],
@@ -1127,7 +1135,7 @@ function viewToday(){
       <span class="chip ${pst}">${statusWord[pst]}</span></div>
     </div>
     <div class="grid g2">
-      <div class="card tap" id="merCard"><div class="label">MER vs break-even</div><div class="row"><div class="mid">${cur.mer.toFixed(1)}×</div><span class="chip ${mst}">${statusWord[mst]}</span></div><div class="small muted">Break-even ${tg.breakeven}× · target ${tg.mer}×</div></div>
+      <div class="card tap" id="merCard"><div class="label">MER vs break-even</div>${liveDaily(state.brand)&&!cur.spend?`<div class="row"><div class="mid">—</div><span class="chip none">Needs Meta</span></div><div class="small muted">Shows once ad spend syncs from Meta · sales ${fmt$(cur.rev)}</div>`:`<div class="row"><div class="mid">${cur.mer.toFixed(1)}×</div><span class="chip ${mst}">${statusWord[mst]}</span></div><div class="small muted">Break-even ${tg.breakeven}× · target ${tg.mer}×</div>`}</div>
       <div class="card tap" id="alertsCard"><div class="label">Open alerts</div><div class="row"><div class="mid">${al.length}</div><span class="chip ${al.some(a=>a.sev==='bad')?'bad':al.length?'warn':'good'}">${al.length?'Tap to view':'All clear'}</span></div><div class="small muted">Also sent to Telegram</div></div>
     </div>
     <div class="card accent"><div class="label">Do this next</div><div style="font-weight:700;font-size:16px">${state.brand==='rehydraid'?'Fix free shipping on Rehydraid Family boxes':'Launch 2 new static ads from last week\'s winner'}</div><div class="small muted" style="margin-top:4px">${state.brand==='rehydraid'?'$12 shipping on a single-pack box is the biggest checkout leak.':'You launched 0 of your 2 new-ad target last week.'}</div></div>
@@ -1470,6 +1478,8 @@ function openNewName(){
 }
 function paneComp(){
   const c=compsFor(state.brand);
+  if(LIVE.on&&state.brand==='rehydraid') return `<div class="row" style="margin-bottom:12px"><div class="small muted">Ads you've saved with the Save to Kachi Chrome extension · newest first</div><button class="btn primary" id="saveComp">How to save ads</button></div>
+  <div class="ads">${c.map(a=>`<div class="ad zoomable" data-zoomcomp="${a.id}" style="cursor:zoom-in">${adArt(a,'')}${a.platform?`<span class="badge chip none" style="background:#fff">${esc(a.platform)}</span>`:''}<div class="meta"><b>${esc(a.page)}</b><div class="muted small">${a.days!=null?'running '+a.days+' days · ':''}saved ${esc(a.saved)}</div>${a.notes?`<div class="small">${esc(String(a.notes).slice(0,120))}</div>`:''}${a.url?`<div class="small"><a href="${esc(a.url)}" target="_blank" rel="noopener" data-stop>Open original ↗</a></div>`:''}</div></div>`).join('')||'<div class="card muted">No saved ads yet. Install the Save to Kachi extension, then right-click any ad (or use the toolbar button) on Instagram, Facebook, TikTok, LinkedIn, Pinterest or any site.</div>'}</div>`;
   return `<div class="row" style="margin-bottom:12px"><div class="small muted">Longest-running first · long runners are usually making money</div><button class="btn primary" id="saveComp">+ Save from Ad Library</button></div>
   <div class="ads">${c.map(a=>`<div class="ad">${adArt(a,a.page)}<span class="badge chip none" style="background:#fff">${a.days} days</span><div class="meta"><b>${a.page}</b><div class="muted">${a.format} · running ${a.days} days</div></div></div>`).join('')}</div>`;
 }
@@ -1519,7 +1529,9 @@ function bindAds(){
   document.querySelectorAll('#adPane [data-open]').forEach(el=>el.onclick=()=>openAd(el.dataset.open));
   const nn=document.getElementById('newName'); if(nn) nn.onclick=openNewName;
   if(state.adLayout==='progress'&&state.adView==='mine') bindProgress();
-  const sc=document.getElementById('saveComp'); if(sc) sc.onclick=()=>openSheet(`<h1>Save from Ad Library</h1><p class="sub">Add competitor ads to ${BRANDS[state.brand].name}'s swipe file.</p><ol><li>Open the public Meta Ad Library in your browser.</li><li>Click the <b>Save to Kachi</b> button on any ad.</li><li>It lands here with image, copy, page name and start date.</li></ol><p class="small muted">Meta's API doesn't return Australian product ads, so this one-click save is the main route.</p><button class="btn primary" onclick="toast('Demo: ad saved');closeSheet()">Simulate a save</button>`);
+  document.querySelectorAll('[data-zoomcomp]').forEach(el=>el.onclick=e=>{ if(e.target.closest('[data-stop]')) return; const a=compsFor(state.brand).find(x=>x.id===el.dataset.zoomcomp); if(a) zoomAd(a); });
+  const sc=document.getElementById('saveComp'); if(sc&&LIVE.on) sc.onclick=()=>openSheet(`<h1>Save ads from any site</h1><p class="sub">The Save to Kachi Chrome extension</p><ol><li><b>Right-click</b> an ad image → <b>Save image to Kachi</b>.</li><li>Or click the <b>Kachi</b> button in the toolbar → <b>Select area</b> and drag over the ad (best for videos and carousels), or <b>Whole screen</b>.</li><li>Add the brand and a note, then <b>Save</b>. It lands here and in the sheet's competitor_ads tab, with the image in Drive.</li></ol><p class="small muted">Works on Instagram, Facebook, the Meta Ad Library, TikTok, LinkedIn, Pinterest, YouTube, X and any website.</p>`);
+  else if(sc) sc.onclick=()=>openSheet(`<h1>Save from Ad Library</h1><p class="sub">Add competitor ads to ${BRANDS[state.brand].name}'s swipe file.</p><ol><li>Open the public Meta Ad Library in your browser.</li><li>Click the <b>Save to Kachi</b> button on any ad.</li><li>It lands here with image, copy, page name and start date.</li></ol><p class="small muted">Meta's API doesn't return Australian product ads, so this one-click save is the main route.</p><button class="btn primary" onclick="toast('Demo: ad saved');closeSheet()">Simulate a save</button>`);
   document.querySelectorAll('[data-pick]').forEach(el=>el.onclick=()=>{const id=el.dataset.pick; state.picks.has(id)?state.picks.delete(id):state.picks.add(id); render();});
   const tb=document.getElementById('toBriefs'); if(tb) tb.onclick=()=>{ const B=BRANDS[state.brand];
     const T=B.tax; state.briefs=[['Problem → fix','Open on the moment the problem hits, then the product as the easy fix.'],['Us vs them','Side-by-side with the usual alternative; one clear difference.'],['Offer-led','Lead with the subscribe-and-save or guarantee in big type.'],['Social proof','A short customer quote over a clean product shot.']].map((x,i)=>({head:B.adHeads[(i+2)%B.adHeads.length],style:x[0],angle:T.angle[i%T.angle.length][0],persona:T.persona[i%T.persona.length][0],product:T.product[i%T.product.length][0],body:x[1]+' Claim used: "'+B.claims[i%B.claims.length]+'".'}));
@@ -1567,7 +1579,14 @@ function scSave(){ try{ localStorage.setItem('kachi_sc',JSON.stringify(state.sc)
 function scCfg(){ if(!state.sc) state.sc={}; if(!state.sc[state.brand]) state.sc[state.brand]=Object.assign({},SC_DEFAULT,(scLoad()||{})[state.brand]||{}); return state.sc[state.brand]; }
 // Week starting Monday; last full week is w/c 30 Nov 2026 (today is Fri 11 Dec)
 function scWeeks(){
-  const b=state.brand, cache=(state._scData=state._scData||{}); if(cache[b]) return cache[b];
+  const b=state.brand;
+  if(LIVE.on&&b==='rehydraid'&&(LIVE.weekly||[]).length){ const by={};
+    LIVE.weekly.forEach(r=>{ const w=by[r.week]=by[r.week]||{d:new Date(r.week+'T12:00:00'),groups:{}};
+      w.groups[r.country+'_'+r.device]={sess:num(r.sessions),atc:num(r.atc_sessions),co:num(r.checkout_sessions),ord:num(r.orders),rev:num(r.revenue),qld:num(r.qld_share)}; });
+    const launch=new Date(2026,10,10);
+    return Object.keys(by).sort().map(k=>{ const w=by[k]; ['AU_mobile','AU_desktop','intl_mobile','intl_desktop'].forEach(g=>{ w.groups[g]=w.groups[g]||{sess:0,atc:0,co:0,ord:0,rev:0,qld:0}; });
+      w.launch=w.d<=launch&&launch<new Date(w.d.getTime()+7*864e5); return w; }); }
+  const cache=(state._scData=state._scData||{}); if(cache[b]) return cache[b];
   const r=rng(brandSeed(b)+77), out=[], last=new Date(2026,10,30), launch=new Date(2026,10,10);
   const base=b==='rehydraid'?300:360, auShare=b==='rehydraid'?.8:.93;
   for(let i=51;i>=0;i--){
@@ -2211,7 +2230,9 @@ function applyLive(d){
       spend:num(r.spend),purch:num(r.purchases),ctr:r.ctr===''?null:num(r.ctr),days:0};
     a.cpa=a.purch?a.spend/a.purch:null; a.rev=0; a.roas=null; return a; });
   state.drafts[b]=ads; state.drafts[b].seeded=true;
+  LIVE.daily=(T.daily_metrics||[]).filter(r=>r.channel==='shopify'); LIVE.weekly=T.site_weekly||[]; LIVE.comps=T.competitor_ads||[];
   LIVE.headers=d.headers||{}; LIVE.sponsors=(T.sponsorships||[]).map((r,i)=>Object.assign({id:'sp_'+(i+1)},r,r.id?{}:{}));
+  LIVE.shopSync=(T.daily_metrics||[]).map(r=>r.synced_at).sort().pop()||'';
   LIVE.ref=d.ref||{}; LIVE.sheetUrl=d.sheet_url||''; LIVE.loadedAt=new Date();
 }
 // sheet rows for each tab the app writes
@@ -2264,7 +2285,11 @@ function liveBanner(){
   if(LIVE.loading) return `<div class="livebar">Loading your Rehydraid KACHI sheet…</div>`;
   if(LIVE.err) return `<div class="livebar bad">Couldn't load the sheet (${esc(LIVE.err)}). Showing demo data. <a href="#" data-tab-go="settings">Check the connection</a></div>`;
   if(!LIVE.on) return `<div class="livebar">Demo data. <a href="#" data-tab-go="settings">Connect your Rehydraid KACHI sheet</a> to use real data.</div>`;
-  if(['today','site','customers'].includes(state.tab)||(state.tab==='ads'&&!draftsFor('rehydraid').some(a=>a.spend))) return `<div class="livebar">Live: creators, ad production, ads made in Kachi, costs and claims. Sales, Meta and site numbers ${state.tab==='ads'?'fill in':'are demo'} until the Shopify and Meta syncs are switched on.</div>`;
+  const shop=(LIVE.daily||[]).length;
+  if(state.tab==='customers') return `<div class="livebar">Customer numbers here are still demo — next on the build list.</div>`;
+  if(['today','site'].includes(state.tab)) return shop?`<div class="livebar">Live from Shopify${LIVE.shopSync?' · synced '+esc(LIVE.shopSync.replace('T',' ').slice(0,16)):''}. Ad spend shows $0 until the Meta sync is switched on, so profit is before ads. Product cost is estimated from your landed costs.</div>`
+    :`<div class="livebar">Sales and site numbers are demo until Shopify is connected. <a href="#" data-tab-go="settings">Connect Shopify</a></div>`;
+  if(state.tab==='ads'&&!draftsFor('rehydraid').some(a=>a.spend)) return `<div class="livebar">Spend and purchases on your ads fill in once the Meta sync is switched on.</div>`;
   return '';
 }
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -2277,7 +2302,12 @@ function liveCard(){
     <input class="inp" id="liveTok" type="password" placeholder="Token from setup()" value="${esc(c.token||'')}" autocomplete="off">
     <div class="row" style="justify-content:flex-start;gap:8px"><button class="btn primary" id="liveGo">${LIVE.on?'Save + reconnect':'Connect'}</button>${c.url?'<button class="btn ghost" id="liveOff">Disconnect this device</button>':''}<span class="small muted" id="liveMsg"></span></div></div></div>`;
 }
+function shopCard(){ if(!LIVE.on) return ''; const st=LIVE.shopStatus;
+  return `<div class="card" style="margin-bottom:14px"><div class="row"><div><b>Shopify</b><div class="small muted" id="shopMsg">${!st?'Checking…':st.configured?('Connected to '+esc(st.shop)+(st.last_sync?' · last sync '+esc(st.last_sync.replace('T',' ').slice(0,16)):' · not synced yet')+' · syncs daily at 2am'):'Not connected yet. Needs a Shopify Dev Dashboard app (see the README).'}</div></div>
+    ${st&&st.configured?'<button class="btn" id="shopSync">Sync now</button>':''}</div></div>`; }
 function bindLive(){
+  if(LIVE.on&&!LIVE.shopStatus&&!LIVE._shopAsk){ LIVE._shopAsk=1; api('shopifyStatus').then(r=>{ LIVE.shopStatus=r; if(state.tab==='settings') render(); }).catch(()=>{ LIVE.shopStatus={configured:false}; if(state.tab==='settings') render(); }); }
+  const ss=document.getElementById('shopSync'); if(ss) ss.onclick=async()=>{ ss.disabled=true; ss.textContent='Syncing…'; try{ const r=await api('syncShopify'); if(!r.ok) throw new Error(r.error); await liveLoad(LIVE.cfg); LIVE.shopStatus=null; LIVE._shopAsk=0; render(); toast('Shopify synced: '+r.days+' days, '+r.weeks+' weekly rows'); }catch(e){ ss.disabled=false; ss.textContent='Sync now'; toast('Sync failed: '+(e.message||e)); } };
   const go=document.getElementById('liveGo'); if(!go) return;
   go.onclick=async()=>{ const cfg={url:document.getElementById('liveUrl').value.trim(),token:document.getElementById('liveTok').value.trim()}; const msg=document.getElementById('liveMsg');
     if(!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(cfg.url)){ msg.textContent='That should be the web app URL ending in /exec'; return; }
@@ -2350,7 +2380,7 @@ function render(){
   renderShell();
   const v=document.getElementById('view');
   const map={today:[viewToday,bindToday],ads:[viewAds,bindAds],site:[viewSite,bindSite],creators:[viewCreators,bindCreators],customers:[viewCustomers,()=>{}],settings:[viewSettings,bindSettings],build:[viewBuild,bindBuild]};
-  const [view,bind]=map[state.tab]; v.innerHTML=liveBanner()+(state.tab==='settings'?liveCard():'')+view()+(state.tab==='settings'&&LIVE.on?viewRef():''); bind();
+  const [view,bind]=map[state.tab]; v.innerHTML=liveBanner()+(state.tab==='settings'?liveCard()+shopCard():'')+view()+(state.tab==='settings'&&LIVE.on?viewRef():''); bind();
   if(state.tab==='settings') bindLive();
   v.querySelectorAll('[data-tab-go]').forEach(a=>a.onclick=e=>{e.preventDefault(); state.tab=a.dataset.tabGo; render();});
   v.querySelectorAll('[data-ref]').forEach(b=>b.onclick=()=>{state.refTab=b.dataset.ref; render();});
