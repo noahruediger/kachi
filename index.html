@@ -1438,7 +1438,7 @@ function openAd(id){
   openSheet(adDetailHTML(a,false)); bindAdDetail(a,document.getElementById('sheet'));
 }
 function viewAdPage(a){
-  return `<div class="row" style="margin-bottom:12px"><button class="btn ghost" id="adBack">← Back to ads</button><span class="small muted">${a.name||''}</span></div>
+  return `<div class="row" style="margin-bottom:12px"><button class="btn ghost" id="adBack">← Back to ads <span class="small muted">(Esc)</span></button><span class="small muted">${a.name||''}</span></div>
   <div class="adpage"><div>${adDetailHTML(a,true).split('<div class="row"><h1')[0]}</div><div class="card">${'<div class="row"><h1'+adDetailHTML(a,true).split('<div class="row"><h1').slice(1).join('<div class="row"><h1')}</div></div>`;
 }
 function zoomAd(a){
@@ -1447,7 +1447,16 @@ function zoomAd(a){
   z.innerHTML=src?`<img src="${src}" alt="">`:`<div class="ad" style="width:min(420px,90vw)">${adArt(a,'')}</div>`;
   z.className='open'; z.onclick=()=>z.className='';
 }
-document.addEventListener('keydown',e=>{ if(e.key==='Escape'){ const z=document.getElementById('zoom'); if(z) z.className=''; } });
+// Esc steps back one level: full-screen image → side panel → full page view
+document.addEventListener('keydown',e=>{
+  if(e.key!=='Escape') return;
+  const z=document.getElementById('zoom'); if(z&&z.className==='open'){ z.className=''; return; }
+  if(document.getElementById('syncScrim').classList.contains('open')) return;
+  if(document.getElementById('sheet').classList.contains('open')){ closeSheet(); return; }
+  const a=document.activeElement; if(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)){ a.blur(); return; }
+  if(state.adPage){ state.adPage=null; render(); return; }
+  if(state.crPage){ state.crPage=null; render(); window.scrollTo(0,0); return; }
+});
 function openNewName(){
   const T=BRANDS[state.brand].tax, base={stage:'TOF',product:T.product[0][0],angle:T.angle[0][0],persona:T.persona[0][0],format:'STA',creator:'NOAH',date:'2026-12-07',v:1};
   openSheet(`<h1>New ad name</h1><p class="sub">${BRANDS[state.brand].name} · build the name before you upload, so every ad is tagged from day one.</p>${nameForm(base,true)}
