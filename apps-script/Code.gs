@@ -252,6 +252,12 @@ function saveSwipe_(ad) {
   const sheet = SpreadsheetApp.getActive().getSheetByName('competitor_ads');
   const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
   const clean = v => String(v == null ? '' : v).slice(0, 5000).replace(/^[=+\-@]/, "'$&");
+  const libraryId = String(ad.library_id || '').replace(/\D/g, '');
+  if (libraryId && sheet.getLastRow() > 1) { // same Ad Library ad already saved?
+    const li = headers.indexOf('library_id'), bi = headers.indexOf('brand'), ii = headers.indexOf('id');
+    const dup = sheet.getRange(2, 1, sheet.getLastRow() - 1, headers.length).getValues().find(r => String(r[li]).replace(/\D/g, '') === libraryId && r[bi] === brand);
+    if (dup) return { ok: true, duplicate: true, id: dup[ii] };
+  }
   let imageUrl = '';
   if (ad.image_base64) {
     const bytes = Utilities.base64Decode(ad.image_base64);
@@ -262,7 +268,6 @@ function saveSwipe_(ad) {
     const file = getImageFolder_().createFile(Utilities.newBlob(bytes, type, name));
     imageUrl = 'https://drive.google.com/file/d/' + file.getId() + '/view';
   }
-  const libraryId = String(ad.library_id || '').replace(/\D/g, '');
   const now = Utilities.formatDate(new Date(), 'Australia/Brisbane', "yyyy-MM-dd'T'HH:mm:ss");
   const v = {
     id: 'ca_' + Utilities.getUuid().slice(0, 8), brand: brand, library_id: libraryId ? "'" + libraryId : '',
@@ -271,6 +276,7 @@ function saveSwipe_(ad) {
     ad_library_url: libraryId ? 'https://www.facebook.com/ads/library/?id=' + libraryId : '',
     saved_at: now, tags: clean(ad.tags), notes: clean(ad.notes), platform: clean(ad.platform), source_url: clean(ad.source_url)
   };
+  ['headline', 'cta', 'landing_url', 'page_url', 'ad_status', 'versions', 'carousel_count', 'days_running', 'total_active'].forEach(k => { v[k] = clean(ad[k]); });
   sheet.appendRow(headers.map(h => v[h] !== undefined ? v[h] : ''));
   return { ok: true, id: v.id, image_url: imageUrl };
 }

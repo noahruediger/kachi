@@ -58,7 +58,8 @@
   }
 
   // ---------- save panel ----------
-  function panel({ image, mediaUrl }) {
+  function panel({ image, mediaUrl, prefill }) {
+    const pf = prefill || {};
     const old = document.getElementById('kachi-save-root'); if (old) old.remove();
     const root = document.createElement('div'); root.id = 'kachi-save-root';
     root.style.cssText = 'position:fixed;top:16px;right:16px;z-index:2147483647';
@@ -78,14 +79,15 @@
     </style>
     <div class="p"><div class="h"><b>Save to Kachi</b><button class="x" title="Close">×</button></div>
       <img src="${image}" alt="">
-      <label>Brand (whose ad is it?)<input id="page" value="${esc(guessBrand())}" placeholder="e.g. Hydralyte"></label>
-      <div class="row"><label>Platform<select id="plat">${['meta_ad_library','instagram','facebook','tiktok','linkedin','pinterest','youtube','x','snapchat','reddit','web'].map(p => `<option ${p === platform ? 'selected' : ''}>${p}</option>`).join('')}</select></label>
-        <label>Format<select id="fmt"><option>Static</option><option>Video</option><option>Carousel</option><option>UGC</option><option>Story</option></select></label></div>
-      <label>Ad copy (select text on the page before saving to fill this)<textarea id="copy" rows="3">${esc(sel)}</textarea></label>
+      ${pf.library_id ? `<div style="font-size:12px;color:#555;margin:-4px 0 8px">${[pf.ad_status, pf.days_running ? 'running ' + pf.days_running + ' days' : '', pf.cta ? 'CTA: ' + pf.cta : '', pf.versions].filter(Boolean).map(esc).join(' · ')}${pf.headline ? '<br>Headline: ' + esc(pf.headline) : ''}${pf.landing_url ? '<br>Goes to: ' + esc(pf.landing_url.slice(0, 80)) : ''}</div>` : ''}
+      <label>Brand (whose ad is it?)<input id="page" value="${esc(pf.page_name || guessBrand())}" placeholder="e.g. Hydralyte"></label>
+      <div class="row"><label>Platform<select id="plat">${['meta_ad_library','instagram','facebook','tiktok','linkedin','pinterest','youtube','x','snapchat','reddit','web'].map(p => `<option ${p === (pf.platform || platform) ? 'selected' : ''}>${p}</option>`).join('')}</select></label>
+        <label>Format<select id="fmt">${['Static','Video','Carousel','UGC','Story'].map(f => `<option ${f === pf.media_type ? 'selected' : ''}>${f}</option>`).join('')}</select></label></div>
+      <label>Ad copy (select text on the page before saving to fill this)<textarea id="copy" rows="3">${esc(pf.ad_copy || sel)}</textarea></label>
       <label>Why it's good / notes<textarea id="notes" rows="2" placeholder="Hook, offer, angle…"></textarea></label>
       <div class="row"><label>Tags<input id="tags" placeholder="hook, kids, offer"></label>
-        <label>Started running (if shown)<input id="started" placeholder="e.g. 3 Nov 2026"></label></div>
-      <label>Meta Ad Library ID (optional)<input id="lib" value="${esc(guessLibraryId())}"></label>
+        <label>Started running (if shown)<input id="started" placeholder="e.g. 3 Nov 2026" value="${esc(pf.started_running || '')}"></label></div>
+      <label>Meta Ad Library ID (optional)<input id="lib" value="${esc(pf.library_id || guessLibraryId())}"></label>
       <button class="go" id="save">Save to Kachi</button><div class="msg" id="msg"></div></div>`;
     document.documentElement.appendChild(root);
     const $ = id => sh.getElementById(id);
@@ -95,13 +97,13 @@
     $('save').onclick = () => {
       $('save').disabled = true; $('msg').className = 'msg'; $('msg').textContent = 'Saving…';
       const [meta, b64] = image.split(',');
-      const ad = {
+      const ad = Object.assign({}, pf, {
         brand: 'REH', platform: $('plat').value, page_name: $('page').value.trim(), media_type: $('fmt').value,
         ad_copy: $('copy').value.trim(), notes: $('notes').value.trim(), tags: $('tags').value.trim(),
         started_running: $('started').value.trim(), library_id: $('lib').value.trim(),
-        source_url: location.href, video_url: mediaUrl && /\.(mp4|webm)/i.test(mediaUrl) ? mediaUrl : '',
-        image_base64: b64, image_type: (meta.match(/data:([^;]+)/) || [0, 'image/jpeg'])[1]
-      };
+        source_url: pf.source_url || location.href, video_url: pf.video_url || (mediaUrl && /\.(mp4|webm)/i.test(mediaUrl) ? mediaUrl : ''),
+        image_base64: b64.length > 100 ? b64 : '', image_type: (meta.match(/data:([^;]+)/) || [0, 'image/jpeg'])[1]
+      });
       chrome.runtime.sendMessage({ cmd: 'save', ad }, r => {
         if (r && r.ok) { $('msg').className = 'msg ok'; $('msg').textContent = 'Saved ✓ It’s in Kachi › Ads › Competitors.'; setTimeout(() => root.remove(), 1800); }
         else { $('save').disabled = false; $('msg').className = 'msg bad'; $('msg').textContent = 'Not saved: ' + ((r && r.error) || 'no reply'); }

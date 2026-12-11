@@ -54,6 +54,14 @@ chrome.commands.onCommand.addListener(async cmd => {
   if (tab) send(tab.id, { cmd: 'select' }).catch(() => {});
 });
 
+async function post(body) {
+  const c = await chrome.storage.sync.get(['url', 'token']);
+  if (!c.url || !c.token) return { ok: false, error: 'Open the extension options and add your Kachi web app URL and token.' };
+  const r = await fetch(c.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ token: c.token }, body)) });
+  const text = await r.text();
+  try { return JSON.parse(text); } catch (e) { return { ok: false, error: 'Unexpected reply from Apps Script (HTTP ' + r.status + ')' }; }
+}
+
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   (async () => {
     if (msg.cmd === 'capture') {
@@ -65,13 +73,17 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
       else await send(tab.id, { cmd: 'select' });
       return { ok: true };
     }
+    if (msg.cmd === 'adlib') { // from the Ad Library buttons
+      const ad = Object.assign({}, msg.ad); let image = '';
+      if (ad.image_src) { try { const r = await fetch(ad.image_src, { credentials: 'include' }); if (r.ok) image = await shrink(await r.blob()); } catch (e) {} }
+      delete ad.image_src;
+      if (msg.mode === 'edit') { await send(sender.tab.id, { cmd: 'panel', image: image || 'data:image/gif;base64,R0lGODlhAQABAAAAACw=', prefill: ad }); return { ok: true }; }
+      if (image) { const [meta, b64] = image.split(','); ad.image_base64 = b64; ad.image_type = (meta.match(/data:([^;]+)/) || [0, 'image/jpeg'])[1]; }
+      ad.brand = 'REH';
+      return post({ action: 'saveSwipe', ad });
+    }
     if (msg.cmd === 'save' || msg.cmd === 'ping') {
-      const c = await chrome.storage.sync.get(['url', 'token']);
-      if (!c.url || !c.token) return { ok: false, error: 'Open the extension options and add your Kachi web app URL and token.' };
-      const body = msg.cmd === 'ping' ? { token: c.token, action: 'ping' } : { token: c.token, action: 'saveSwipe', ad: msg.ad };
-      const r = await fetch(c.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) });
-      const text = await r.text();
-      try { return JSON.parse(text); } catch (e) { return { ok: false, error: 'Unexpected reply from Apps Script (HTTP ' + r.status + ')' }; }
+      return post(msg.cmd === 'ping' ? { action: 'ping' } : { action: 'saveSwipe', ad: msg.ad });
     }
   })().then(reply, e => reply({ ok: false, error: String(e.message || e) }));
   return true;

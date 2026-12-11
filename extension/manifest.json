@@ -1,15 +1,52 @@
 {
   "manifest_version": 3,
   "name": "Save to Kachi",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Save ads from Instagram, Facebook, TikTok, LinkedIn, Pinterest or any site into Kachi's swipe file.",
-  "permissions": ["contextMenus", "activeTab", "scripting", "storage"],
-  "host_permissions": ["<all_urls>"],
-  "background": { "service_worker": "background.js" },
-  "action": { "default_popup": "popup.html", "default_title": "Save to Kachi", "default_icon": { "16": "icon16.png", "48": "icon48.png", "128": "icon128.png" } },
-  "icons": { "16": "icon16.png", "48": "icon48.png", "128": "icon128.png" },
+  "permissions": [
+    "contextMenus",
+    "activeTab",
+    "scripting",
+    "storage"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Save to Kachi",
+    "default_icon": {
+      "16": "icon16.png",
+      "48": "icon48.png",
+      "128": "icon128.png"
+    }
+  },
+  "icons": {
+    "16": "icon16.png",
+    "48": "icon48.png",
+    "128": "icon128.png"
+  },
   "options_page": "options.html",
   "commands": {
-    "select-area": { "suggested_key": { "default": "Alt+Shift+S" }, "description": "Select an area of the page to save" }
-  }
+    "select-area": {
+      "suggested_key": {
+        "default": "Alt+Shift+S"
+      },
+      "description": "Select an area of the page to save"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.facebook.com/ads/library*"
+      ],
+      "js": [
+        "adlib.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
 }
