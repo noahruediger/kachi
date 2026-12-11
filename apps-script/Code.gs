@@ -396,10 +396,18 @@ function writeRows_(tab, rows, match) {
 }
 
 function setupShopify() {
+  CacheService.getScriptCache().remove('SHOPIFY_TOKEN'); // always start with a fresh token
   const res = syncShopify();
   Logger.log(JSON.stringify(res));
   if (!res.ok) return;
   ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'syncShopify').forEach(t => ScriptApp.deleteTrigger(t));
   ScriptApp.newTrigger('syncShopify').timeBased().atHour(2).everyDays(1).inTimezone('Australia/Brisbane').create();
   Logger.log('Daily 2am Shopify sync added.');
+}
+
+// Checks the Shopify Script Properties without printing them.
+function shopifyCheck() {
+  const p = PropertiesService.getScriptProperties();
+  ['SHOPIFY_SHOP', 'SHOPIFY_CLIENT_ID', 'SHOPIFY_CLIENT_SECRET'].forEach(k => { const v = p.getProperty(k); Logger.log(k + ': ' + (v == null ? 'MISSING' : 'length ' + v.length)); });
+  Logger.log(String(p.getProperty('SHOPIFY_CLIENT_ID')).trim() === String(p.getProperty('SHOPIFY_CLIENT_SECRET')).trim() ? 'The secret is the same as the Client ID' : 'Secret differs from Client ID');
 }

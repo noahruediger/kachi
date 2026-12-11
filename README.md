@@ -33,7 +33,7 @@ Every change goes into the sync queue (top-right pill). The app rewrites that ta
 Shopify no longer gives admin-created API tokens. Kachi uses a Dev Dashboard app with the client credentials grant.
 
 1. Go to https://dev.shopify.com/dashboard → **Create app** → name it "Kachi". The app must be in the **same Shopify organization as the Rehydraid store** (the store owner's org).
-2. In the app's **Versions**, set Admin API scopes: `read_reports`, `read_orders`, `read_products`. Release the version.
+2. Set Admin API scopes `read_reports, read_products` and release the version. In the app's **Settings → Protected customer data access**, select Level 1 plus all four Level 2 fields (name, email, phone, address) — ShopifyQL reports won't run without them.
 3. **Install** the app on the Rehydraid store.
 4. Copy the **Client ID** and **Client secret** from the app's Settings.
 5. In Apps Script → Project Settings → Script Properties, add:
