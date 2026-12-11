@@ -294,7 +294,8 @@ function shopifyToken_() {
   const cache = CacheService.getScriptCache();
   const hit = cache.get('SHOPIFY_TOKEN'); if (hit) return hit;
   const p = PropertiesService.getScriptProperties();
-  const shop = p.getProperty('SHOPIFY_SHOP'), id = p.getProperty('SHOPIFY_CLIENT_ID'), secret = p.getProperty('SHOPIFY_CLIENT_SECRET');
+  const t_ = k => String(p.getProperty(k) || '').trim(); const shop = t_('SHOPIFY_SHOP'), id = t_('SHOPIFY_CLIENT_ID'), secret = t_('SHOPIFY_CLIENT_SECRET');
+  if (id === secret) throw new Error('SHOPIFY_CLIENT_SECRET is the same as the Client ID — paste the Client secret instead');
   if (!shop || !id || !secret) throw new Error('Shopify not set up: add SHOPIFY_SHOP, SHOPIFY_CLIENT_ID and SHOPIFY_CLIENT_SECRET in Script Properties');
   const r = UrlFetchApp.fetch('https://' + shop + '/admin/oauth/access_token', {
     method: 'post', payload: { grant_type: 'client_credentials', client_id: id, client_secret: secret }, muteHttpExceptions: true });
