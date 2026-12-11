@@ -123,6 +123,8 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 .claim button{border:0;background:none;color:var(--muted);padding:0}
 .adpage{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;align-items:start}@media(max-width:760px){.adpage{grid-template-columns:1fr}}
 #zoom{position:fixed;inset:0;background:#000d;display:none;align-items:center;justify-content:center;z-index:200;cursor:zoom-out;padding:20px}#zoom.open{display:flex}#zoom img{max-width:100%;max-height:100%;object-fit:contain;border-radius:8px}
+#loader{position:fixed;inset:0;background:var(--bg,#f5f6f8);z-index:300;display:flex;align-items:center;justify-content:center;transition:opacity .3s}#loader.out{opacity:0}
+#loader .ld{width:min(320px,80vw);text-align:center;display:grid;gap:14px}.ldbar{height:6px;background:#e5e7eb;border-radius:99px;overflow:hidden}.ldbar i{display:block;height:100%;width:0;background:#1f6feb;border-radius:99px;transition:width .1s linear}
 .livebar{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--good);border-radius:10px;padding:9px 12px;margin-bottom:12px;font-size:13px}.livebar.bad{border-left-color:#dc2626}.livebar a{font-weight:600}
 .inp{border:1px solid var(--line);border-radius:8px;padding:7px 10px;background:var(--card);width:100%}
 .slider{width:100%}
@@ -2234,11 +2236,22 @@ async function liveLoad(cfg){
 async function boot(){
   const cfg=liveCfg();
   if(cfg&&cfg.url&&cfg.token){
-    LIVE.loading=true; state.brand='rehydraid'; render(); renderSync();
-    try{ await liveLoad(cfg); }catch(e){ LIVE.err=String(e.message||e); LIVE.on=false; }
-    LIVE.loading=false;
+    LIVE.loading=true; state.brand='rehydraid'; const L=loader();
+    try{ L.step('Connecting to your Google Sheet…'); const d=await liveLoad(cfg); L.step('Setting up Kachi…'); }catch(e){ LIVE.err=String(e.message||e); LIVE.on=false; }
+    LIVE.loading=false; render(); renderSync(); await L.done(); return;
   }
   render(); renderSync();
+}
+function loader(){
+  const el=document.createElement('div'); el.id='loader';
+  el.innerHTML=`<div class="ld"><div class="logo" style="font-size:30px;font-weight:800">kachi<span style="color:var(--accent,#1f6feb)">.</span></div>
+    <div class="ldbar"><i></i></div><div class="small muted" id="ldMsg">Starting…</div></div>`;
+  document.body.appendChild(el); const bar=el.querySelector('i'), msg=el.querySelector('#ldMsg'); let p=0, target=88;
+  const t=setInterval(()=>{ p+=(target-p)*0.06; bar.style.width=p.toFixed(1)+'%'; },80);
+  setTimeout(()=>{ if(LIVE.loading) msg.textContent='Reading creators, ads and settings…'; },1500);
+  setTimeout(()=>{ if(LIVE.loading) msg.textContent='Still loading (Google can take 10–20 seconds on first open)…'; },8000);
+  return { step(m){ msg.textContent=m; target=Math.max(target,p+10); },
+    done(){ clearInterval(t); bar.style.width='100%'; msg.textContent=LIVE.err?'Couldn’t load the sheet':'Ready'; return new Promise(r=>setTimeout(()=>{ el.classList.add('out'); setTimeout(()=>{ el.remove(); r(); },300); },250)); } };
 }
 function liveBanner(){
   if(LIVE.loading) return `<div class="livebar">Loading your Rehydraid KACHI sheet…</div>`;
