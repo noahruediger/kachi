@@ -166,10 +166,10 @@ function json_(obj) {
 
 // Tabs the app reads. The grey tabs moved from the old sheet are read-only for the app.
 const READ_TABS = ['settings', 'products', 'ads', 'creators', 'creator_log', 'ad_jobs', 'tags', 'claims',
-  'tests', 'event_notes', 'competitor_ads', 'daily_metrics'];
-const REF_TABS = ['competitor_research', 'sponsorships', 'event_ideas', 'ad_ideas', 'web_mentions'];
+  'tests', 'event_notes', 'competitor_ads', 'daily_metrics', 'sponsorships'];
+const REF_TABS = ['competitor_research', 'event_ideas', 'ad_ideas', 'web_mentions'];
 // Tabs the app may rewrite (only the rows for one brand).
-const WRITE_TABS = ['settings', 'products', 'ads', 'creators', 'creator_log', 'ad_jobs', 'tags', 'claims', 'tests', 'event_notes'];
+const WRITE_TABS = ['settings', 'products', 'ads', 'creators', 'creator_log', 'ad_jobs', 'tags', 'claims', 'tests', 'event_notes', 'sponsorships'];
 
 function homeFolder_() {
   const parents = DriveApp.getFileById(SpreadsheetApp.getActive().getId()).getParents();
@@ -188,14 +188,14 @@ function readTab_(name) {
 }
 
 function load_(brand) {
-  const out = {};
+  const out = {}, heads = {};
   READ_TABS.forEach(t => {
-    const d = readTab_(t);
+    const d = readTab_(t); heads[t] = d.headers.filter(String);
     out[t] = d.rows.filter(r => !('brand' in r) || r.brand === brand || r.brand === 'ALL');
   });
   const ref = {};
   REF_TABS.forEach(t => { const d = readTab_(t); ref[t] = { headers: d.headers, rows: d.rows }; });
-  return { ok: true, brand: brand, tabs: out, ref: ref, sheet_url: SpreadsheetApp.getActive().getUrl(),
+  return { ok: true, brand: brand, tabs: out, headers: heads, ref: ref, sheet_url: SpreadsheetApp.getActive().getUrl(),
     loaded_at: Utilities.formatDate(new Date(), 'Australia/Brisbane', "yyyy-MM-dd'T'HH:mm:ss") };
 }
 

@@ -937,7 +937,7 @@ const I = {
   customers:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.5a5 5 0 0 1 5.5 5"/></svg>',
   settings:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>'
 };
-const TABS = [['today','Today'],['ads','Ads'],['creators','Creators'],['site','Site'],['customers','Customers'],['settings','Settings'],['build','Building Kachi']];
+const TABS = [['today','Today'],['ads','Ads'],['creators','Sponsorships'],['site','Site'],['customers','Customers'],['settings','Settings'],['build','Building Kachi']];
 
 /* ---------- demo data ---------- */
 const BRANDS = {
@@ -1927,6 +1927,9 @@ function fillTpl(t,c){ t=t.replace(/{offer}/g,state.brand==='rehydraid'?'the Reh
 function crDue(c){ return c.next_follow_up && c.next_follow_up<=TODAY; }
 function fmtK(n){ return n>=1000?(n/1000).toFixed(n>=10000?0:1)+'k':n; }
 function viewCreators(){
+  const mode=state.spMode||'creators';
+  const seg=`<div class="seg" style="margin-bottom:14px"><button class="${mode==='creators'?'on':''}" data-spmode="creators">Creators</button><button class="${mode==='sponsors'?'on':''}" data-spmode="sponsors">Events & organisations · ${sponsors().length}</button></div>`;
+  if(mode==='sponsors'&&!state.crPage) return `<h1>Sponsorships</h1><p class="sub">${BRANDS[state.brand].name} · events, clubs and organisations</p>`+seg+viewSponsors();
   if(state.crPage){ const pc=creatorsFor(state.brand).find(x=>x.id===state.crPage); if(pc) return viewCreatorPage(pc); state.crPage=null; }
   const B=BRANDS[state.brand], T=B.tax, all=creatorsFor(state.brand);
   const q=(state.crSearch||'').toLowerCase();
@@ -1946,7 +1949,7 @@ function viewCreators(){
     ${list.map(c=>`<tr class="tapad" data-cr="${c.id}"><td><b>${c.name}</b><div class="small muted">${c.handle}</div><a class="iglink" href="${dmUrl(c)}" target="_blank" rel="noopener" data-stop>${c.platform==='Instagram'?'💬 Instagram':'↗ '+c.platform}</a>${fbUrl(c)?` <a class="iglink fb" href="${fbUrl(c)}" target="_blank" rel="noopener" data-stop>💬 Facebook</a>`:''}</td><td>${srcChip(c)}</td><td class="small">${c.email?`<div>${c.email}</div>`:''}${c.phone?`<div>${c.phone}</div>`:''}${!c.email&&!c.phone?'<span class="muted">—</span>':''}</td><td>${c.platform}</td><td class="num">${fmtK(c.followers)}</td><td>${chip(c)}</td><td>${c.deal_type}${c.rate?' · '+fmt$(c.rate):''}</td>
     <td><span class="chip ${['Declined','No reply'].includes(c.status)?'bad':['Live as ad','Posted'].includes(c.status)?'good':'none'}">${c.status}</span></td><td>${fmtDate(c.last_contact)}</td>
     <td>${c.next_follow_up?`<span class="${crDue(c)?'due':''}">${fmtDate(c.next_follow_up)}</span>`:'—'}</td><td>${c.discount_code?`<code>${c.discount_code}</code>`:'—'}</td><td class="num">${c.code_revenue?fmt$(c.code_revenue):'—'}</td><td class="num">${c.commission_rate&&c.code_revenue?fmt$(owed(c)):'—'}</td><td>${c.partnership_permission==='none'?'<span class="muted">Not yet</span>':label(PERMS,c.partnership_permission)}</td></tr>`).join('')}</table></div>`;
-  return `<h1>Who should I reach out to today?</h1><p class="sub">${B.name} · creator outreach</p>
+  return `<h1>Sponsorships</h1><p class="sub">${B.name} · creator outreach</p>`+seg+`
   <div class="grid g4">
     <div class="card tap" id="crDueCard"><div class="label">Follow-ups due</div><div class="row"><div class="mid">${due.length}</div><span class="chip ${due.length?'bad':'good'}">${due.length?'Tap to see':'All caught up'}</span></div></div>
     <div class="card"><div class="label">Reply rate</div><div class="row"><div class="mid">${contacted.length?Math.round(replied.length/contacted.length*100):0}%</div><span class="chip none">${replied.length} of ${contacted.length}</span></div></div>
@@ -2073,6 +2076,8 @@ function openAddCreator(){
   document.getElementById('crCreate').onclick=()=>{ const o=readCr(); if(!o.name){toast('Add a name first');return;} if(o.source==='inbound'&&o.status==='To contact') o.status='Replied'; creatorsFor(state.brand).unshift({...c,...o,id:state.brand+'-cr'+Date.now(),brand:BRANDS[state.brand].code,first_contact:'',last_contact:'',follow_ups:0,ad_names:''}); sync('creators','New creator: '+o.name,'add'); closeSheet(); render(); toast('Creator added'); };
 }
 function bindCreators(){
+  document.querySelectorAll('[data-spmode]').forEach(b=>b.onclick=()=>{ state.spMode=b.dataset.spmode; render(); });
+  if((state.spMode||'creators')==='sponsors'&&!state.crPage) return bindSponsors();
   if(state.crPage){ return bindCreatorPage(creatorsFor(state.brand).find(x=>x.id===state.crPage)); }
   document.querySelectorAll('[data-crl]').forEach(b=>b.onclick=()=>{state.crLayout=b.dataset.crl;render();});
   document.querySelectorAll('[data-crsrc]').forEach(b=>b.onclick=()=>{state.crSource=b.dataset.crsrc;render();});
@@ -2206,10 +2211,12 @@ function applyLive(d){
       spend:num(r.spend),purch:num(r.purchases),ctr:r.ctr===''?null:num(r.ctr),days:0};
     a.cpa=a.purch?a.spend/a.purch:null; a.rev=0; a.roas=null; return a; });
   state.drafts[b]=ads; state.drafts[b].seeded=true;
+  LIVE.headers=d.headers||{}; LIVE.sponsors=(T.sponsorships||[]).map((r,i)=>Object.assign({id:'sp_'+(i+1)},r,r.id?{}:{}));
   LIVE.ref=d.ref||{}; LIVE.sheetUrl=d.sheet_url||''; LIVE.loadedAt=new Date();
 }
 // sheet rows for each tab the app writes
 const SER={
+  sponsorships:()=>sponsors().map(s=>Object.assign({},s,{brand:'REH'})),
   creators:()=>creatorsFor('rehydraid').map(c=>({id:c.id,brand:'REH',source:c.source,name:c.name,handle:c.handle,platform:c.platform,followers:c.followers,niche:c.niche,persona:c.persona,email:c.email,phone:c.phone,facebook:c.facebook,
     deal_type:c.deal_type,rate:c.rate||0,commission_rate:c.commission_rate,attributed_revenue:c.code_revenue||0,commission_owed:owed(c),partnership_permission:c.partnership_permission,permission_until:c.permission_until,pitch_sent:c.pitch_sent,
     last_method:c.last_method,status:c.status,first_contact:c.first_contact,last_contact:c.last_contact,next_follow_up:c.next_follow_up,follow_ups:c.follow_ups||0,ad_names:c.ad_names,content_links:c.content_links,notes:c.notes,code:c.code||'',deliverable:c.deliverable})),
@@ -2279,11 +2286,63 @@ function bindLive(){
   const rl=document.getElementById('liveReload'); if(rl) rl.onclick=async()=>{ if(SYNC.queue.length){ toast('Wait until changes have sent'); return; } try{ await liveLoad(LIVE.cfg); render(); toast('Reloaded from the sheet'); }catch(e){ toast('Reload failed: '+(e.message||e)); } };
 }
 function viewRef(){
-  const R=LIVE.ref||{}, names={competitor_research:'Competitor research',sponsorships:'Sponsorships',event_ideas:'Event sampling ideas',ad_ideas:'Ad ideas',web_mentions:'Websites mentioning Rehydraid'};
+  const R=LIVE.ref||{}, names={competitor_research:'Competitor research',event_ideas:'Event sampling ideas',ad_ideas:'Ad ideas',web_mentions:'Websites mentioning Rehydraid'};
   const k=state.refTab||'competitor_research', t=R[k]||{headers:[],rows:[]}, cols=t.headers.filter(Boolean).slice(0,8);
   return `<div class="card" style="margin-top:14px"><div style="font-weight:700;margin-bottom:8px">From the old sheet</div><div class="seg" style="flex-wrap:wrap;margin-bottom:10px">${Object.keys(names).map(n=>`<button class="${n===k?'on':''}" data-ref="${n}">${names[n]} · ${(R[n]||{rows:[]}).rows.length}</button>`).join('')}</div>
     <div style="overflow:auto"><table><tr>${cols.map(h=>`<th>${esc(h)}</th>`).join('')}</tr>${t.rows.map(r=>`<tr>${cols.map(h=>`<td class="small" style="max-width:260px">${esc(String(r[h]||'').slice(0,160))}</td>`).join('')}</tr>`).join('')||'<tr><td class="muted">Empty</td></tr>'}</table></div>
     <div class="small muted" style="margin-top:6px">Edit these in the sheet's grey tabs; Reload to see changes.</div></div>`;
+}
+
+/* ---------- SPONSORS (events, clubs, orgs) — sheet tab "sponsorships" ---------- */
+const SP_STAGES=['Idea','Enquiry in','Talking','Waiting on them','Approved','Product sent','Event done','Coverage received'];
+const SP_SIDE=['Cancelled','Declined'];
+const SP_F={name:'Sponsorship/Event',org:'Organisation',contact:'Contact name',reach:'Contact email/phone',status:'Status',tags:'Tags',date:'Event date',loc:'Location',people:'Expected attendees',ask:"What they're asking for",give:"What we're giving (product + qty)",cost:'Est. cost to us (A$)',cover:'Social coverage / deliverables',aud:'Audience/reach',nathan:'Approval needed from Nathan',next:'Next step',owner:'Next step owner',fu:'Follow-up date',last:'Last email date',thread:'Email thread link',notes:'Notes'};
+const SP_DEFAULT_HEADERS=['id','brand',...Object.values(SP_F)];
+function sponsors(){ if(!LIVE.sponsors) LIVE.sponsors=[]; return LIVE.sponsors; }
+function spHeaders(){ return (LIVE.headers&&LIVE.headers.sponsorships&&LIVE.headers.sponsorships.length)?LIVE.headers.sponsorships:SP_DEFAULT_HEADERS; }
+const spStatus=s=>{ const v=s[SP_F.status]||'Idea'; return [...SP_STAGES,...SP_SIDE].includes(v)?v:'Talking'; };
+function spDue(s){ const d=s[SP_F.fu]; if(!d) return false; const t=new Date(d); return !isNaN(t)&&t<=new Date(TODAY+'T23:59:59')&&!SP_SIDE.includes(spStatus(s)); }
+function viewSponsors(){
+  const all=sponsors(), q=(state.spSearch||'').toLowerCase();
+  const list=all.filter(s=>!q||Object.values(s).join(' ').toLowerCase().includes(q));
+  const active=all.filter(s=>!SP_SIDE.includes(spStatus(s))&&spStatus(s)!=='Coverage received');
+  const waiting=all.filter(s=>spStatus(s)==='Waiting on them'), cost=active.reduce((t,s)=>t+num(s[SP_F.cost]),0);
+  const owed=all.filter(s=>['Product sent','Event done'].includes(spStatus(s))&&s[SP_F.cover]);
+  const card=s=>`<div class="crcard" draggable="true" data-sp="${esc(s.id)}"><div class="row"><b>${esc(s[SP_F.name]||'Untitled')}</b>${spDue(s)?'<span class="chip bad">Follow up</span>':''}</div>
+    <div class="small muted">${esc([s[SP_F.date],s[SP_F.loc]].filter(Boolean).join(' · ')||s[SP_F.org]||'')}</div>
+    ${s[SP_F.give]?`<div class="small" style="margin-top:4px">🎁 ${esc(String(s[SP_F.give]).slice(0,70))}</div>`:''}
+    ${s[SP_F.next]?`<div class="small muted" style="margin-top:4px">Next: ${esc(String(s[SP_F.next]).slice(0,80))}</div>`:''}
+    <div style="margin-top:6px">${String(s[SP_F.tags]||'').split(',').map(t=>t.trim()).filter(Boolean).slice(0,4).map(t=>`<span class="tag ta">${esc(t)}</span>`).join('')}</div></div>`;
+  return `<div class="grid g4" style="margin-bottom:14px">
+    <div class="card"><div class="label">Active sponsorships</div><div class="mid">${active.length}</div></div>
+    <div class="card"><div class="label">Waiting on them</div><div class="mid">${waiting.length}</div></div>
+    <div class="card"><div class="label">Est. cost of active</div><div class="mid">${fmt$(cost)}</div></div>
+    <div class="card"><div class="label">Coverage still owed</div><div class="mid">${owed.length}</div><div class="small muted">product sent, posts not in yet</div></div></div>
+  <div class="row" style="margin-bottom:10px;gap:8px"><input class="inp" id="spSearch" placeholder="Search events, organisations, contacts" value="${esc(state.spSearch||'')}" style="max-width:340px"><button class="btn primary" id="spAdd">+ Add sponsorship</button></div>
+  <div class="board">${[...SP_STAGES,...SP_SIDE].map(st=>{ const cs=list.filter(s=>spStatus(s)===st);
+    return `<div class="col ${SP_SIDE.includes(st)?'side':''}" data-spdrop="${st}"><div class="colhead">${st} <span class="muted">${cs.length}</span></div>${cs.map(card).join('')||'<div class="small muted" style="padding:8px">Drop here</div>'}</div>`; }).join('')}</div>
+  <p class="small muted">Events, clubs and organisations we give product to. Saved in the sheet's sponsorships tab.</p>`;
+}
+function openSponsor(id){
+  const isNew=!id, s=isNew?{id:'sp_'+Date.now().toString(36),brand:'REH',[SP_F.status]:'Idea'}:sponsors().find(x=>x.id===id); if(!s) return;
+  const long=[SP_F.ask,SP_F.give,SP_F.cover,SP_F.notes,SP_F.next], fields=spHeaders().filter(h=>h&&h!=='id'&&h!=='brand');
+  const inp=h=>h===SP_F.status?`<select class="inp" data-spf="${esc(h)}">${[...SP_STAGES,...SP_SIDE].map(o=>`<option ${spStatus(s)===o?'selected':''}>${o}</option>`).join('')}</select>`
+    :long.includes(h)?`<textarea class="inp" rows="3" data-spf="${esc(h)}">${esc(s[h]||'')}</textarea>`:`<input class="inp" data-spf="${esc(h)}" value="${esc(s[h]||'')}">`;
+  openSheet(`<h1>${isNew?'New sponsorship':esc(s[SP_F.name]||'Sponsorship')}</h1><p class="sub">${isNew?'Event, club or organisation':esc(s[SP_F.org]||'')}</p>
+    ${s[SP_F.thread]&&/^https?:/.test(s[SP_F.thread])?`<p><a href="${esc(s[SP_F.thread])}" target="_blank" rel="noopener">Open email thread ↗</a></p>`:''}
+    <div style="display:grid;gap:10px">${fields.map(h=>`<label class="small" style="display:grid;gap:4px"><span class="muted">${esc(h)}</span>${inp(h)}</label>`).join('')}</div>
+    <div class="row" style="margin-top:14px">${isNew?'<span></span>':'<button class="btn ghost" id="spDel" style="color:#dc2626">Delete</button>'}<button class="btn primary" id="spSave">${isNew?'Add':'Save'}</button></div>`);
+  document.getElementById('spSave').onclick=()=>{ document.querySelectorAll('#sheet [data-spf]').forEach(e=>{ s[e.dataset.spf]=e.value; });
+    if(!s[SP_F.name]){ toast('Add the event name first'); return; }
+    if(isNew) sponsors().unshift(s); sync('sponsorships',(isNew?'Added: ':'Updated: ')+s[SP_F.name],isNew?'add':'update'); closeSheet(); render(); toast(isNew?'Sponsorship added':'Saved'); };
+  const d=document.getElementById('spDel'); if(d) d.onclick=()=>{ const a=sponsors(); a.splice(a.indexOf(s),1); sync('sponsorships','Removed: '+s[SP_F.name],'delete'); closeSheet(); render(); toast('Removed'); };
+}
+function bindSponsors(){
+  const se=document.getElementById('spSearch'); se.oninput=()=>{ state.spSearch=se.value; const p=se.selectionStart; render(); const n=document.getElementById('spSearch'); n.focus(); n.setSelectionRange(p,p); };
+  document.getElementById('spAdd').onclick=()=>openSponsor(null);
+  document.querySelectorAll('[data-sp]').forEach(el=>{ el.onclick=()=>openSponsor(el.dataset.sp); el.ondragstart=e=>{ e.dataTransfer.setData('text/sp',el.dataset.sp); el.classList.add('dragging'); }; el.ondragend=()=>el.classList.remove('dragging'); });
+  document.querySelectorAll('[data-spdrop]').forEach(col=>{ col.ondragover=e=>{ e.preventDefault(); col.classList.add('over'); }; col.ondragleave=()=>col.classList.remove('over');
+    col.ondrop=e=>{ e.preventDefault(); const s=sponsors().find(x=>x.id===e.dataTransfer.getData('text/sp')); if(s){ s[SP_F.status]=col.dataset.spdrop; sync('sponsorships',s[SP_F.name]+' → '+col.dataset.spdrop); render(); toast(s[SP_F.name]+' → '+col.dataset.spdrop); } }; });
 }
 
 /* ---------- render ---------- */
