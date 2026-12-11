@@ -76,7 +76,7 @@
       bar.append(quick, edit);
       // put the buttons just above "See ad details" when we can find it, else at the top of the card
       const details = [...card.querySelectorAll('div,span,a')].find(e => e.childElementCount === 0 && e.textContent.trim() === 'See ad details');
-      const anchor = details ? details.closest('[role="button"],a,div') : null;
+      const anchor = details ? (details.closest('[role="button"]') || details.closest('a') || details.parentElement) : null;
       if (anchor && anchor.parentElement) anchor.parentElement.insertBefore(bar, anchor); else card.prepend(bar);
       const go = (mode, btn) => {
         const ad = extract(card);
