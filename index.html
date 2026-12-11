@@ -1173,7 +1173,9 @@ function viewAds(){
   <div class="tabs2" style="margin-top:18px">${views.map(([k,l])=>`<button class="${state.adView===k?'on':''}" data-adview="${k}">${l}</button>`).join('')}</div>
   <div id="adPane">${state.adView==='mine'?paneMine(ads):state.adView==='comp'?paneComp():state.adView==='maker'?paneMaker():paneUnit()}</div>`;
 }
-function adArt(a, label){ return `<div class="art" style="background:linear-gradient(160deg,${a.color},#000c)"><div class="prod"></div>${a.head}<small>${label||''}</small></div>`; }
+function artBg(a){ return a.img?`url('${a.img}') center/cover no-repeat,#e5e7eb`:`linear-gradient(160deg,${a.color},#000c)`; }
+function adArt(a, label){ if(a.img) return `<div class="art" style="background:${artBg(a)}">${label?`<small style="margin-top:auto;background:#000a;padding:2px 6px;border-radius:6px;align-self:flex-start">${label}</small>`:''}</div>`;
+  return `<div class="art" style="background:${artBg(a)}"><div class="prod"></div>${a.head}<small>${label||''}</small></div>`; }
 function opt(list,val,all){ return (all?`<option value="">${all}</option>`:'')+list.map(([c,l])=>`<option value="${c}" ${c===val?'selected':''}>${l}</option>`).join(''); }
 const STCLS={Winner:'good',Active:'good',Tiring:'warn',Dead:'bad','Not tested':'none'};
 const untested=a=>a.status==='Not tested';
@@ -1218,7 +1220,7 @@ function paneMine(ads){
     ${untested(a)?`<b>Not tested yet</b><div class="muted">${a.source||'Draft'}${a.made?' · made '+fmtDate(a.made):''}</div>${a.drive?`<a class="iglink" href="${a.drive}" target="_blank" rel="noopener" data-stop>📁 Open in Drive</a>`:''}`:`<b>${fmt$(a.spend)} · ${a.purch} purchases</b><div class="muted">${a.cpa?fmt$(a.cpa)+' per purchase':'No purchases'} · ${a.days} days</div>`}
     <div class="nm"><code>${a.name}</code><button class="copy" data-copy="${a.name}" title="Copy name">⧉</button></div></div></div>`).join('')||'<div class="empty">No ads match these filters</div>'}</div>`;
   const table=`<div class="card" style="padding:0;overflow:auto"><table class="adtable"><tr><th>Ad</th>${sortTh('name','Name')}${sortTh('stage','Funnel')}<th>Creator</th><th>Angle</th><th>Persona</th><th>Format</th>${sortTh('status','Status')}${sortTh('days','Days',1)}${sortTh('spend','Spend',1)}${sortTh('purch','Purch.',1)}${sortTh('cpa','Cost / purch.',1)}${sortTh('ctr','CTR',1)}</tr>
-    ${list.map(a=>`<tr data-open="${a.id}" class="tapad"><td><div class="thumb" style="background:linear-gradient(160deg,${a.color},#000c)"></div></td>
+    ${list.map(a=>`<tr data-open="${a.id}" class="tapad"><td><div class="thumb" style="background:${artBg(a)}"></div></td>
     <td><div class="nm" style="margin:0"><code>${a.name}</code><button class="copy" data-copy="${a.name}" title="Copy name">⧉</button></div><div class="small muted">${a.head}</div></td>
     <td>${stageChip(a)||'—'}</td><td>${creatorChip(a)||'<span class="muted small">'+(a.creator==='AI'?'Ad maker':a.creator==='NOAH'?'You':'—')+'</span>'}</td>
     <td>${a.needsName?'<span class="chip warn">Untagged</span>':`<span class="tag ta">${label(T.angle,a.angle)}</span>`}</td><td>${a.needsName?'—':`<span class="tag tp">${label(T.persona,a.persona)}</span>`}</td>
@@ -1382,7 +1384,7 @@ function funnelView(list){
     return `<div class="fband ${k}"><div class="fhead"><div><b>${STAGE_SHORT[k]} of funnel</b> <span class="small" style="color:#475569">${l.split('· ')[1]}</span></div>
       <div class="fstats"><span>Live ads <b>${g.length}</b></span><span>Spend <b>${fmt$(m.sp)}</b> (${Math.round(m.sp/allSpend*100)}%)</span><span>Purchases <b>${m.pu}</b></span><span>Revenue <b>${fmt$(m.rv)}</b></span></div></div>
       ${metrics(m)}<div class="fhint">${hint[k]}</div>
-      <div class="fthumbs">${g.map(a=>`<div class="fthumb" data-open="${a.id}" title="${a.name} · ROAS ${a.roas?a.roas.toFixed(2)+'x':'—'} · CTR ${(a.ctr*100).toFixed(2)}% · CPA ${a.cpa?fmt$(a.cpa):'—'}" style="background:linear-gradient(160deg,${a.color},#000c)"><i style="background:var(--${STCLS[a.status]})"></i>${label(FORMATS,a.format)}</div>`).join('')||'<span class="small" style="color:#475569">No live ads here</span>'}</div></div>`; }).join('');
+      <div class="fthumbs">${g.map(a=>`<div class="fthumb" data-open="${a.id}" title="${a.name} · ROAS ${a.roas?a.roas.toFixed(2)+'x':'—'} · CTR ${(a.ctr*100).toFixed(2)}% · CPA ${a.cpa?fmt$(a.cpa):'—'}" style="background:${artBg(a)}"><i style="background:var(--${STCLS[a.status]})"></i>${label(FORMATS,a.format)}</div>`).join('')||'<span class="small" style="color:#475569">No live ads here</span>'}</div></div>`; }).join('');
   const tot=sum(live), noStage=live.filter(a=>!a.stage).length, untest=list.filter(untested).length;
   return `<div class="card"><div class="funnel">${bands}</div>
     <div class="ftotal"><b>All live ads</b><span>Spend <b>${fmt$(tot.sp)}</b></span><span>ROAS <b class="fm-${roasCls(tot.roas)}">${tot.roas.toFixed(2)}x</b></span><span>CTR <b>${(tot.ctr*100).toFixed(2)}%</b></span><span>CPA <b>${tot.cpa?fmt$(tot.cpa):'—'}</b></span></div>
@@ -1976,7 +1978,7 @@ function secMessage(c){ return `<div class="sec sec-log"><div class="sech">Send 
   <div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap"><span class="small muted">Read it as a voice note or paste it in the DM, then log it.</span><div class="row" style="gap:8px"><select class="inp" id="logMethod" style="width:auto">${METHODS.map(m=>`<option ${m===(c.last_method||'Voice note (Instagram)')?'selected':''}>${m}</option>`).join('')}</select><button class="btn" id="tplCopy">Copy</button><button class="btn primary" id="logSent">Log as sent</button></div></div></div>`; }
 function secAds(c){ const ads=adsOfCreator(c), jobs=jobsFor(state.brand).filter(j=>j.creator_id===c.id&&j.stage!=='live'); return `<div class="sec sec-ads"><div class="sech">Ads from their content <span class="muted" style="text-transform:none;letter-spacing:0">${ads.length}</span></div>
   ${jobs.map(j=>`<div class="mini" data-gojob="${j.id}" style="margin-bottom:8px"><div><div class="small"><b>In production:</b> ${JOB_STAGES[JOB_IDX[j.stage]][1]} ${jobLate(j)?'<span class="chip bad">Late</span>':''}</div><div class="small muted">${label(BRANDS[state.brand].tax.product,j.product)} · ${label(BRANDS[state.brand].tax.angle,j.angle)}</div></div></div>`).join('')}
-  ${ads.length?`<div class="minis">${ads.map(a=>`<div class="mini" data-goad="${a.id}"><div class="thumb" style="background:linear-gradient(160deg,${a.color},#000c)"></div><div><div class="small"><span class="chip ${STCLS[a.status]}">${a.status}</span> ${stageChip(a)}</div><code style="font-size:11px;word-break:break-all">${a.name}</code><div class="small muted">${untested(a)?'Not tested yet':fmt$(a.spend)+' · '+a.purch+' purchases'}</div></div></div>`).join('')}</div>`:'<div class="small muted">No ads yet. Put their creator code <code>'+crCode(c)+'</code> in the ad name and they show up here.</div>'}</div>`; }
+  ${ads.length?`<div class="minis">${ads.map(a=>`<div class="mini" data-goad="${a.id}"><div class="thumb" style="background:${artBg(a)}"></div><div><div class="small"><span class="chip ${STCLS[a.status]}">${a.status}</span> ${stageChip(a)}</div><code style="font-size:11px;word-break:break-all">${a.name}</code><div class="small muted">${untested(a)?'Not tested yet':fmt$(a.spend)+' · '+a.purch+' purchases'}</div></div></div>`).join('')}</div>`:'<div class="small muted">No ads yet. Put their creator code <code>'+crCode(c)+'</code> in the ad name and they show up here.</div>'}</div>`; }
 function bindCrCommon(c,onDone){
   document.querySelectorAll('[data-ccopy]').forEach(b=>b.onclick=()=>{navigator.clipboard?.writeText(b.dataset.ccopy); toast('Copied: '+b.dataset.ccopy);});
   const pick=document.getElementById('tplPick'), txt=document.getElementById('tplText');
@@ -2139,6 +2141,7 @@ async function api(action,payload,cfg){
   const j=await r.json(); if(!j.ok) throw new Error(j.error||'Apps Script error'); return j;
 }
 const num=v=>{ const n=parseFloat(String(v==null?'':v).replace(/[$,]/g,'')); return isNaN(n)?0:n; };
+function driveImg(u){ const m=String(u||'').match(/\/d\/([\w-]{20,})|[?&]id=([\w-]{20,})/); return m?'https://drive.google.com/thumbnail?id='+(m[1]||m[2])+'&sz=w800':(/^https:\/\//.test(u||'')&&/\.(png|jpe?g|webp)$/i.test(u)?u:''); }
 const LIVE_COLORS=['#1f6feb','#0ea5e9','#7c3aed','#0f766e','#2563eb','#9333ea'];
 function applyLive(d){
   const T=d.tabs, b='rehydraid', B=BRANDS[b];
@@ -2167,7 +2170,7 @@ function applyLive(d){
   const ads=(T.ads||[]).map((r,i)=>{ const p=String(r.name||'').split('_');
     const a={id:r.id,name:r.name,head:r.name,color:LIVE_COLORS[i%LIVE_COLORS.length],status:r.status||'Not tested',stage:r.funnel_stage||p[1]||'TOF',product:r.product||p[2]||'',angle:r.angle||p[3]||'',persona:r.persona||p[4]||'',
       format:r.format||p[5]||'STA',date:r.launch_date||(p[6]?'20'+p[6].slice(0,2)+'-'+p[6].slice(2,4)+'-'+p[6].slice(4,6):TODAY),creator:r.creator||p[7]||'NOAH',v:num(r.version)||1,
-      source:r.source,drive:r.creative_url,made:(r.made_at||'').slice(0,10),meta_ad_id:r.meta_ad_id,thumb:r.thumbnail_url,
+      source:r.source,drive:r.creative_url,img:driveImg(r.thumbnail_url||r.creative_url),made:(r.made_at||'').slice(0,10),meta_ad_id:r.meta_ad_id,thumb:r.thumbnail_url,
       spend:num(r.spend),purch:num(r.purchases),ctr:r.ctr===''?null:num(r.ctr),days:0};
     a.cpa=a.purch?a.spend/a.purch:null; a.rev=0; a.roas=null; return a; });
   state.drafts[b]=ads; state.drafts[b].seeded=true;
