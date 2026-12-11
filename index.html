@@ -121,6 +121,8 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 .switch input:checked+span:before{transform:translateX(18px)}
 .claim{display:inline-flex;align-items:center;gap:6px;background:var(--bg);border:1px solid var(--line);border-radius:999px;padding:5px 10px;margin:0 6px 6px 0;font-size:13px}
 .claim button{border:0;background:none;color:var(--muted);padding:0}
+.adpage{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;align-items:start}@media(max-width:760px){.adpage{grid-template-columns:1fr}}
+#zoom{position:fixed;inset:0;background:#000d;display:none;align-items:center;justify-content:center;z-index:200;cursor:zoom-out;padding:20px}#zoom.open{display:flex}#zoom img{max-width:100%;max-height:100%;object-fit:contain;border-radius:8px}
 .livebar{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--good);border-radius:10px;padding:9px 12px;margin-bottom:12px;font-size:13px}.livebar.bad{border-left-color:#dc2626}.livebar a{font-weight:600}
 .inp{border:1px solid var(--line);border-radius:8px;padding:7px 10px;background:var(--card);width:100%}
 .slider{width:100%}
@@ -1068,7 +1070,7 @@ function renderShell(){
   const nav = TABS.map(([k,l])=>`<button class="navbtn ${state.tab===k?'active':''}" data-tab="${k}" title="${l}">${I[k]}<span>${l}</span></button>`).join('');
   document.getElementById('rail').innerHTML = `<div class="logo">kachi<span>.</span></div>`+nav;
   document.getElementById('tabbar').innerHTML = TABS.filter(([k])=>k!=='build').map(([k,l])=>`<button class="${state.tab===k?'active':''}" data-tab="${k}">${I[k]}${l}</button>`).join('');
-  document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{state.tab=b.dataset.tab;state.crPage=null;render();window.scrollTo(0,0)});
+  document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{state.tab=b.dataset.tab;state.crPage=null;state.adPage=null;render();window.scrollTo(0,0)});
   document.getElementById('brandName').textContent = BRANDS[state.brand].name;
   const db=document.getElementById('demoBadge'); if(db) db.textContent=LIVE.on?'Live · sheet':'Demo data';
   document.body.className = BRANDS[state.brand].cls;
@@ -1157,6 +1159,7 @@ function mondayReview(){ const B=BRANDS[state.brand];
 
 /* ---------- ADS ---------- */
 function viewAds(){
+  if(state.adPage){ const pa=adsFor(state.brand).find(x=>x.id===state.adPage); if(pa) return viewAdPage(pa); state.adPage=null; }
   const B=BRANDS[state.brand], ads=adsFor(state.brand), {cur}=totals(state.brand);
   const newThisWeek=state.brand==='rehydraid'?1:0, tg=B.targets.adsWeek;
   const winRate = ads.filter(a=>a.status==='Winner').length/ads.length;
@@ -1412,22 +1415,39 @@ function liveName(base){ const upd=()=>{ const o={...base,...readForm()}; docume
   document.querySelectorAll('#sheet [data-copyid]').forEach(b=>b.onclick=()=>copyTxt(document.getElementById(b.dataset.copyid).textContent));
   document.querySelectorAll('#sheet [data-copy]').forEach(b=>b.onclick=()=>copyTxt(b.dataset.copy)); }
 function copyTxt(t){ navigator.clipboard?.writeText(t); toast('Copied: '+t); }
-function openAd(id){
-  const a=adsFor(state.brand).find(x=>x.id===id); if(!a) return;
-  openSheet(`<div class="ad" style="max-width:220px;margin-bottom:12px">${adArt(a,label(FORMATS,a.format))}</div>
-  <div class="row"><h1 style="margin:0">${a.head}</h1><span class="chip ${STCLS[a.status]}">${a.status}</span></div>
+function adDetailHTML(a,full){ return `${full?'':`<div class="row" style="margin-bottom:8px"><span></span><button class="btn" id="adFull">⤢ Full page</button></div>`}<div class="ad zoomable" style="max-width:${full?'100%':'220px'};margin-bottom:12px;cursor:zoom-in" data-zoom="${a.id}" title="Click to view the full image">${adArt(a,label(FORMATS,a.format))}</div>
+  <div class="row"><h1 style="margin:0;overflow-wrap:anywhere">${a.head}</h1><span class="chip ${STCLS[a.status]}">${a.status}</span></div>
   <div style="margin:6px 0">${tagChips(a)}</div>
   ${(()=>{ const c=creatorOfAd(a); return c?`<div class="sec sec-perm" style="margin-top:6px"><div class="sech">Made with a creator</div><div class="row"><div><b>${c.name}</b><div class="small muted">${c.handle} · ${label(PERMS,c.partnership_permission||'none')} partnership permission</div></div><button class="btn" data-gocr="${c.id}">Open creator page →</button></div></div>`:''; })()}
-  ${a.drive?`<div class="drivebox">📁 Saved in Google Drive${a.made?' on '+fmtDate(a.made):''} · <a href="${a.drive}" target="_blank" rel="noopener">Open folder</a> · listed in the Kachi Data sheet (ads tab)</div>`:''}
+  ${a.drive?`<div class="drivebox">📁 Saved in Google Drive${a.made?' on '+fmtDate(a.made):''} · <a href="${a.drive}" target="_blank" rel="noopener">Open in Drive</a> · listed in the Rehydraid KACHI sheet (ads tab)</div>`:''}
   ${untested(a)?'<p class="sub" style="margin-top:8px">Not tested yet · upload it to Meta with the name below</p>':`<p class="sub">${fmt$(a.spend)} spent · ${a.purch} purchases · ${a.cpa?fmt$(a.cpa)+' per purchase':'no purchases'} · CTR ${(a.ctr*100).toFixed(2)}% · ${a.days} days</p>`}
   ${a.needsName?`<div class="card" style="background:#fff7ed;border-color:#fed7aa;margin-bottom:12px"><b>This ad's name doesn't follow the convention</b><div class="small">Current name: <code>${a.legacy}</code>. Tag it below, then rename it in Ads Manager with the new name.</div></div>`:''}
   <div class="section-title" style="margin-top:6px">Name & tags</div>
   ${nameForm(a,false)}
-  <div class="row" style="margin-top:14px"><span></span><button class="btn primary" id="saveTags">Save tags</button></div>`);
+  <div class="row" style="margin-top:14px"><span></span><button class="btn primary" id="saveTags">Save tags</button></div>`; }
+function bindAdDetail(a,root){
+  const fb=root.querySelector('#adFull'); if(fb) fb.onclick=()=>{ closeSheet(); state.adPage=a.id; render(); window.scrollTo(0,0); };
+  root.querySelectorAll('[data-zoom]').forEach(el=>el.onclick=()=>zoomAd(a));
+
   liveName(a);
-  document.querySelectorAll('#sheet [data-gocr]').forEach(b=>b.onclick=()=>goCreator(b.dataset.gocr));
-  document.getElementById('saveTags').onclick=()=>{ const o=readForm(); if(untested(a)){ const d=draftsFor(state.brand).find(x=>x.id===a.id); Object.assign(d,o); d.name=makeName(state.brand,d); } else state.tagEdits[a.id]=o; closeSheet(); render(); sync('ads','Tags changed: '+makeName(state.brand,{...a,...o})); toast('Tags saved · rename it in Ads Manager to match'); };
+  root.querySelectorAll('[data-gocr]').forEach(b=>b.onclick=()=>goCreator(b.dataset.gocr));
+  root.querySelector('#saveTags').onclick=()=>{ const o=readForm(); if(untested(a)){ const d=draftsFor(state.brand).find(x=>x.id===a.id); Object.assign(d,o); d.name=makeName(state.brand,d); } else state.tagEdits[a.id]=o; closeSheet(); if(state.adPage) state.adPage=null; render(); sync('ads','Tags changed: '+makeName(state.brand,{...a,...o})); toast('Tags saved · rename it in Ads Manager to match'); };
 }
+function openAd(id){
+  const a=adsFor(state.brand).find(x=>x.id===id); if(!a) return;
+  openSheet(adDetailHTML(a,false)); bindAdDetail(a,document.getElementById('sheet'));
+}
+function viewAdPage(a){
+  return `<div class="row" style="margin-bottom:12px"><button class="btn ghost" id="adBack">← Back to ads</button><span class="small muted">${a.name||''}</span></div>
+  <div class="adpage"><div>${adDetailHTML(a,true).split('<div class="row"><h1')[0]}</div><div class="card">${'<div class="row"><h1'+adDetailHTML(a,true).split('<div class="row"><h1').slice(1).join('<div class="row"><h1')}</div></div>`;
+}
+function zoomAd(a){
+  const src=a.img?a.img.replace(/sz=w\d+/,'sz=w2000'):'';
+  const z=document.getElementById('zoom')||document.body.appendChild(Object.assign(document.createElement('div'),{id:'zoom'}));
+  z.innerHTML=src?`<img src="${src}" alt="">`:`<div class="ad" style="width:min(420px,90vw)">${adArt(a,'')}</div>`;
+  z.className='open'; z.onclick=()=>z.className='';
+}
+document.addEventListener('keydown',e=>{ if(e.key==='Escape'){ const z=document.getElementById('zoom'); if(z) z.className=''; } });
 function openNewName(){
   const T=BRANDS[state.brand].tax, base={stage:'TOF',product:T.product[0][0],angle:T.angle[0][0],persona:T.persona[0][0],format:'STA',creator:'NOAH',date:'2026-12-07',v:1};
   openSheet(`<h1>New ad name</h1><p class="sub">${BRANDS[state.brand].name} · build the name before you upload, so every ad is tagged from day one.</p>${nameForm(base,true)}
@@ -1476,6 +1496,7 @@ function paneUnit(){
   </table></div><p class="small muted">Rule: only raise ad spend when both ratios are green. Budget: $200/month.</p>`;
 }
 function bindAds(){
+  if(state.adPage){ const pa=adsFor(state.brand).find(x=>x.id===state.adPage); if(pa){ const v=document.getElementById('view'); bindAdDetail(pa,v); v.querySelector('#adBack').onclick=()=>{ state.adPage=null; render(); }; liveName(pa); return; } }
   document.querySelectorAll('[data-adview]').forEach(b=>b.onclick=()=>{state.adView=b.dataset.adview;render();});
   document.querySelectorAll('[data-adfilter]').forEach(b=>b.onclick=()=>{state.adFilter=b.dataset.adfilter;render();});
   document.querySelectorAll('[data-layout]').forEach(b=>b.onclick=()=>{state.adLayout=b.dataset.layout;render();});
@@ -2168,7 +2189,7 @@ function applyLive(d){
     note:r.notes,deliverable:r.deliverable||'ad',post_type:r.post_type,post_url:r.post_url,posted_at:r.posted_at,tracking_link:r.tracking_link,views:r.views,clicks:r.clicks,v:1,checks:{}}));
   // ads (made in Kachi now; Meta numbers fill in once the Meta sync is built)
   const ads=(T.ads||[]).map((r,i)=>{ const p=String(r.name||'').split('_');
-    const a={id:r.id,name:r.name,head:r.name,color:LIVE_COLORS[i%LIVE_COLORS.length],status:r.status||'Not tested',stage:r.funnel_stage||p[1]||'TOF',product:r.product||p[2]||'',angle:r.angle||p[3]||'',persona:r.persona||p[4]||'',
+    const a={id:r.id,name:r.name,head:(String(r.source||'').split(': ')[1]||'').replace(/\s*\(.*$/,'')||r.name,color:LIVE_COLORS[i%LIVE_COLORS.length],status:r.status||'Not tested',stage:r.funnel_stage||p[1]||'TOF',product:r.product||p[2]||'',angle:r.angle||p[3]||'',persona:r.persona||p[4]||'',
       format:r.format||p[5]||'STA',date:r.launch_date||(p[6]?'20'+p[6].slice(0,2)+'-'+p[6].slice(2,4)+'-'+p[6].slice(4,6):TODAY),creator:r.creator||p[7]||'NOAH',v:num(r.version)||1,
       source:r.source,drive:r.creative_url,img:driveImg(r.thumbnail_url||r.creative_url),made:(r.made_at||'').slice(0,10),meta_ad_id:r.meta_ad_id,thumb:r.thumbnail_url,
       spend:num(r.spend),purch:num(r.purchases),ctr:r.ctr===''?null:num(r.ctr),days:0};
